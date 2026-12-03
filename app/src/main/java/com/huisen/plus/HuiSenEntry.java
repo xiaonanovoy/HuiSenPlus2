@@ -3,6 +3,8 @@ package com.huisen.plus;
 import android.app.Activity;
 import android.widget.Toast;
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -12,11 +14,12 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-/** Visible, non-invasive diagnostics. Audio samples are never modified. */
+/** Non-invasive diagnostics. This module never changes audio samples or effect parameters. */
 public final class HuiSenEntry implements IXposedHookLoadPackage {
     private static final String TARGET = "com.kwai.hisense";
     private static final String TAG = "[HuiSenPlus] ";
     private static final ConcurrentHashMap<String, AtomicInteger> COUNTS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> DISCOVERED = new ConcurrentHashMap<>();
     private static final AtomicBoolean APP_TOAST = new AtomicBoolean(false);
     private static final AtomicBoolean RECORD_TOAST = new AtomicBoolean(false);
     private static final AtomicBoolean PLAYBACK_TOAST = new AtomicBoolean(false);
@@ -26,16 +29,51 @@ public final class HuiSenEntry implements IXposedHookLoadPackage {
         if (!TARGET.equals(p.packageName)) return;
         XposedBridge.log(TAG + "loaded in " + p.packageName + " / " + p.processName);
         observeActivities();
+        discoverAudioClasses();
         hook(p.classLoader, "com.kwai.sun.hisense.ui.record.ktv.callback.KtvAudioFrameObserver",
             "onRecordFrame", "record", byte[].class, int.class, int.class, int.class, int.class);
         hook(p.classLoader, "com.kwai.sun.hisense.ui.record.ktv.callback.KtvAudioFrameObserver",
             "onPlaybackFrame", "playback", byte[].class, int.class, int.class, int.class, int.class);
-        hook(p.classLoader, "com.kwai.incubation.audioengine.audiorecorder.AudioRecorder",
-            "startAudioRecord", "record-start");
-        hook(p.classLoader, "com.kwai.incubation.audioengine.audiorecorder.AudioRecorder",
-            "getVocalGain", "gain");
-        hook(p.classLoader, "com.kwai.incubation.audioengine.audiorecorder.AudioRecorder",
-            "getVocalVolume", "volume");
+    }
+
+    /** Find the actual runtime class names and method signatures instead of assuming package paths. */
+    private static void discoverAudioClasses() {
+        try {
+            XposedHelpers.findAndHookMethod(ClassLoader.class, "loadClass", String.class,
+                new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam p) {
+                        if (p.hasThrowable() || !(p.getResult() instanceof Class)) return;
+                        String name = (String) p.args[0];
+                        if (name == null) return;
+                        String simple = name.substring(name.lastIndexOf('.') + 1);
+                        if (!("AudioEffect".equals(simple) || "AudioRecorder".equals(simple)
+                                || "KtvAudioFrameObserver".equals(simple))) return;
+                        if (DISCOVERED.putIfAbsent(name, Boolean.TRUE) != null) return;
+                        Class<?> type = (Class<?>) p.getResult();
+                        XposedBridge.log(TAG + "DISCOVERED CLASS " + name);
+                        try {
+                            for (Method m : type.getDeclaredMethods()) {
+                                StringBuilder sig = new StringBuilder();
+                                sig.append(Modifier.toString(m.getModifiers())).append(' ')
+                                   .append(m.getReturnType().getName()).append(' ')
+                                   .append(m.getName()).append('(');
+                                Class<?>[] types = m.getParameterTypes();
+                                for (int i = 0; i < types.length; i++) {
+                                    if (i > 0) sig.append(", ");
+                                    sig.append(types[i].getName());
+                                }
+                                sig.append(')');
+                                XposedBridge.log(TAG + "SIGNATURE " + name + " -> " + sig);
+                            }
+                        } catch (Throwable t) {
+                            XposedBridge.log(TAG + "signature scan failed " + name + ": " + t);
+                        }
+                    }
+                });
+            XposedBridge.log(TAG + "runtime audio class discovery armed");
+        } catch (Throwable t) {
+            XposedBridge.log(TAG + "class discovery hook failed: " + t);
+        }
     }
 
     private static void observeActivities() {
@@ -80,10 +118,6 @@ public final class HuiSenEntry implements IXposedHookLoadPackage {
                             showToast("检测成功：已收到回森录音音频数据");
                         else if ("playback".equals(label) && PLAYBACK_TOAST.compareAndSet(false, true))
                             showToast("已检测到回放音频数据");
-                        else if ("record-start".equals(label))
-                            showToast("回森录音启动接口已触发");
-                        else if ("gain".equals(label) || "volume".equals(label))
-                            XposedBridge.log(TAG + label + " getter observed: " + p.getResult());
                     }
                 }
             };
