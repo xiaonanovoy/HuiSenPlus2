@@ -52,19 +52,32 @@ public final class HuiSenEntry implements IXposedHookLoadPackage {
                         Class<?> type = (Class<?>) p.getResult();
                         XposedBridge.log(TAG + "DISCOVERED CLASS " + name);
                         try {
+                            StringBuilder visible = new StringBuilder("接口发现：").append(simple).append("\\n");
+                            int shown = 0;
                             for (Method m : type.getDeclaredMethods()) {
                                 StringBuilder sig = new StringBuilder();
-                                sig.append(Modifier.toString(m.getModifiers())).append(' ')
-                                   .append(m.getReturnType().getName()).append(' ')
+                                sig.append(m.getReturnType().getSimpleName()).append(' ')
                                    .append(m.getName()).append('(');
                                 Class<?>[] types = m.getParameterTypes();
                                 for (int i = 0; i < types.length; i++) {
                                     if (i > 0) sig.append(", ");
-                                    sig.append(types[i].getName());
+                                    sig.append(types[i].getSimpleName());
                                 }
                                 sig.append(')');
                                 XposedBridge.log(TAG + "SIGNATURE " + name + " -> " + sig);
+                                String methodName = m.getName().toLowerCase();
+                                if (methodName.contains("gain") || methodName.contains("volume")
+                                        || methodName.contains("audioeffect") || methodName.contains("equalizer")
+                                        || methodName.contains("compressor") || methodName.contains("reverb")
+                                        || methodName.contains("record") || methodName.contains("decibel")) {
+                                    if (shown < 7) {
+                                        visible.append(sig).append("\\n");
+                                        shown++;
+                                    }
+                                }
                             }
+                            if (shown == 0) visible.append("已发现类，暂未筛到关键方法");
+                            showToast(visible.toString());
                         } catch (Throwable t) {
                             XposedBridge.log(TAG + "signature scan failed " + name + ": " + t);
                         }
