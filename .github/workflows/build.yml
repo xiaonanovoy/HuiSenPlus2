@@ -1,4 +1,3 @@
-
 name: Build HuiSen Plus
 
 on:
@@ -29,25 +28,23 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract project
-        run: |
-          mkdir source
-          ZIP=$(find . -maxdepth 1 -name 'HuiSenPlus_1.0_diagnostic_source*.zip' -print -quit)
-          test -n "$ZIP"
-          unzip -q "$ZIP" -d source
-
       - name: Build APK
-        run: gradle -p source/HuiSenPlus assembleDebug
+        run: gradle assembleDebug
 
       - name: Upload source for review
         uses: actions/upload-artifact@v4
         with:
           name: HuiSenPlus-source-review
-          path: source/HuiSenPlus
+          path: |
+            app/src
+            app/build.gradle
+            build.gradle
+            settings.gradle
+            gradle.properties
           retention-days: 3
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: HuiSenPlus-debug-apk
-          path: source/HuiSenPlus/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
