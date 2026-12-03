@@ -39,6 +39,13 @@ jobs:
       - name: Build APK
         run: gradle -p source/HuiSenPlus assembleDebug
 
+      - name: Upload source for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: HuiSenPlus-source-review
+          path: source/HuiSenPlus
+          retention-days: 3
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
