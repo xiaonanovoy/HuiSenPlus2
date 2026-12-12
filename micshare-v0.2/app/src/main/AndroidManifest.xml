@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:label="回森 MicShare 诊断"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:xposeddescription" android:value="回森双开录音状态诊断原型，不修改音频数据" />
+        <meta-data android:xposedminversion" android:value="82" />
+    </application>
+</manifest>
